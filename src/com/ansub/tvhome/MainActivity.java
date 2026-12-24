@@ -816,6 +816,10 @@ public class MainActivity extends Activity {
     // Google TV's input player, that goes first, because some Google TVs ship com.android.tv as a stub
     // that starts fine but only says "Hello World!" (issue #5).
     private void openInput(String id) {
+        if (getPackageManager().hasSystemFeature("amazon.hardware.fire_tv") || android.os.Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT).contains("amazon") || android.os.Build.MODEL.startsWith("AFT")) {
+            startActivity(new Intent(this, InputActivity.class).putExtra("inputId", id));
+            return;
+        }
         Intent view = new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(id));
         List<Intent> tries = new ArrayList<>();
         ResolveInfo def = getPackageManager().resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY);
