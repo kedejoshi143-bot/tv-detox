@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.kedar.tvdetox.fire" android:versionCode="3" android:versionName="1.5.7-fire.3-watcher">
+    package="com.kedar.tvdetox.fire" android:versionCode="4" android:versionName="1.5.7-fire.4-startup">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
     <!-- Optional, explicitly granted by the owner for the local Fire OS 6 pilot. -->
     <uses-permission android:name="android.permission.READ_LOGS" />
