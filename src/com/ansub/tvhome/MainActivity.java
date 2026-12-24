@@ -396,11 +396,11 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() { /* home screen: nothing to go back to */ }
 
-    // Holding Back opens Google TV's own home screen, where it stays on (see HomeButton). Spotted on a
+    // Holding Back opens the vendor home, where it stays until Detox is reopened. Spotted on a
     // key repeat, or when Back is let go if the remote sends none.
     @Override
     public boolean onKeyLongPress(int code, KeyEvent ev) {
-        if (code == KeyEvent.KEYCODE_BACK && HomeButton.openGoogleTv(this)) {
+        if (code == KeyEvent.KEYCODE_BACK && HomeButton.openVendorHome(this)) {
             backHeld = true;
             return true;
         }
@@ -415,7 +415,7 @@ public class MainActivity extends Activity {
             if (held) return true;
             if (ev.isTracking() && !ev.isCanceled()
                     && ev.getEventTime() - ev.getDownTime() >= ViewConfiguration.getLongPressTimeout()
-                    && HomeButton.openGoogleTv(this)) return true;
+                    && HomeButton.openVendorHome(this)) return true;
         }
         return super.onKeyUp(code, ev);
     }
