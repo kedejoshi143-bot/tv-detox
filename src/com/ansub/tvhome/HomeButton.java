@@ -20,16 +20,25 @@ import android.view.accessibility.AccessibilityEvent;
 public class HomeButton extends AccessibilityService {
     private static final ComponentName GOOGLE_TV_HOME = new ComponentName(
             "com.google.android.apps.tv.launcherx", "com.google.android.apps.tv.launcherx.home.HomeActivity");
+    // On Fire OS 6 the vendor HOME activity stays enabled. Observe only that activity.
+    private static final ComponentName FIRE_TV_HOME = new ComponentName(
+            "com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.HomeActivity_vNext");
     // Debounce duplicate events until the activity resumes.
     private static long lastOpened = -500;
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                || !GOOGLE_TV_HOME.getPackageName().equals(String.valueOf(event.getPackageName()))
-                || !GOOGLE_TV_HOME.getClassName().equals(String.valueOf(event.getClassName())) || !setupDone()) return;
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || !setupDone()) return;
+        String pkg = String.valueOf(event.getPackageName());
+        String cls = String.valueOf(event.getClassName());
+        boolean google = GOOGLE_TV_HOME.getPackageName().equals(pkg)
+                && GOOGLE_TV_HOME.getClassName().equals(cls);
+        boolean fire = FIRE_TV_HOME.getPackageName().equals(pkg)
+                && FIRE_TV_HOME.getClassName().equals(cls);
+        if (!google && !fire) return;
         SharedPreferences prefs = prefs(this);
-        if (stayingOnGoogleTv(prefs)) return;
+        if (google && stayingOnGoogleTv(prefs)) return;
+        if (fire && stayingOnFireTv(prefs)) return;
         long now = SystemClock.elapsedRealtime();
         if (now - lastOpened < 500) return;
 
@@ -64,7 +73,8 @@ public class HomeButton extends AccessibilityService {
 
     // Back on this home screen: Home comes here again.
     static void onHomeResumed(Context c) {
-        prefs(c).edit().remove("google_tv_boot").remove("google_tv_boot_count").commit();
+        prefs(c).edit().remove("google_tv_boot").remove("google_tv_boot_count")
+                .remove("fire_tv_boot").remove("fire_tv_boot_count").commit();
     }
 
     // This home screen opened and didn't crash. Also resets a stopped redirect loop.
@@ -88,6 +98,42 @@ public class HomeButton extends AccessibilityService {
         int saved = prefs.getInt("google_tv_boot_count", -1);
         if (boot >= 0 && saved >= 0) return boot == saved;
         return Math.abs(bootTime() - prefs.getLong("google_tv_boot", 0)) < 5000;
+    }
+
+    private boolean stayingOnFireTv(SharedPreferences prefs) {
+        if (!prefs.contains("fire_tv_boot")) return false;
+        int boot = bootCount(this);
+        int saved = prefs.getInt("fire_tv_boot_count", -1);
+        if (boot >= 0 && saved >= 0) return boot == saved;
+        return Math.abs(bootTime() - prefs.getLong("fire_tv_boot", 0)) < 5000;
+    }
+
+    // Long Back leaves this custom home and opens the stock vendor home.
+    // The vendor-home escape is temporary; reopening this app restores redirection.
+    static boolean openVendorHome(Context c) {
+        boolean fire = isInstalled(c, FIRE_TV_HOME.getPackageName());
+        ComponentName vendor = fire ? FIRE_TV_HOME : GOOGLE_TV_HOME;
+        SharedPreferences prefs = prefs(c);
+        String key = fire ? "fire_tv_boot" : "google_tv_boot";
+        String countKey = fire ? "fire_tv_boot_count" : "google_tv_boot_count";
+        if (!prefs.edit().putLong(key, bootTime()).putInt(countKey, bootCount(c)).commit()) return false;
+        try {
+            c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .setComponent(vendor).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (Exception e) {
+            prefs.edit().remove(key).remove(countKey).commit();
+            return false;
+        }
+    }
+
+    private static boolean isInstalled(Context c, String pkg) {
+        try {
+            c.getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // Opens Google TV's own home screen and keeps it there. False if this TV doesn't have it.
