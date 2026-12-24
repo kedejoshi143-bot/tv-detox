@@ -266,6 +266,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        HomeWatcherService.configure(this, intent);
         // A clock change needs the whole page rebuilt; a new app list only needs the tiles.
         boolean clock = intent != null && intent.hasExtra("clock");
         if (saveConfig(intent)) {
@@ -356,6 +357,8 @@ public class MainActivity extends Activity {
         View f = getCurrentFocus();
         if (f == null && !tiles.isEmpty()) tiles.get(0).requestFocus();
         HomeButton.onHomeResumed(this); // back on this home screen: Home comes here again
+        HomeWatcherService.configure(this, getIntent());
+        HomeWatcherService.startIfEnabled(this);
         // Only counted as opened once it has stayed up a moment, so a crash right after opening still
         // counts as a failed launch.
         getWindow().getDecorView().postDelayed(homeOk, 1500);
