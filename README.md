@@ -45,6 +45,8 @@ Claude Code or Codex does the work. You just press OK on the remote.
 
 **[▶ Claude Made My Old Android TV Feel Brand New](https://www.youtube.com/watch?v=fP2SGGVsaB0)** · the full setup on a real TV, in 4 minutes.
 
+> **Fire OS experiment:** This fork has a separate, opt-in, independently packaged Home-button redirect experiment for Amazon Fire TV. It is **not** the standard cleanup process. **Do not run install.sh on Fire TV.** Read [Fire OS pilot and rollback instructions](docs/fire-os-experiment.md) before using an APK.
+
 ## Get started
 
 **1. Turn on developer mode on the TV.**
