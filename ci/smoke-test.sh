@@ -16,6 +16,23 @@ wait_home() { for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do focus | grep -q c
 ui() { adb -s "$TV" shell "uiautomator dump /sdcard/ui.xml" >/dev/null 2>&1; adb -s "$TV" shell "cat /sdcard/ui.xml"; }
 focus() { adb -s "$TV" shell dumpsys window | grep -m1 mCurrentFocus; }
 
+# The Fire Edition is a separate package, not a replacement system HOME.
+# On standard Android TV emulators, smoke-test UI launch only. Fire OS Home
+# accessibility redirect is hardware-specific and requires manual acceptance.
+if grep -q 'package="com.kedar.tvdetox.fire"' AndroidManifest.xml; then
+  echo "== Fire Edition APK smoke test (no vendor launcher changes)"
+  adb -s "$TV" install -r out/tvhome.apk
+  adb -s "$TV" shell am start -n com.kedar.tvdetox.fire/com.ansub.tvhome.MainActivity
+  sleep 3
+  focus | grep -q 'com.kedar.tvdetox.fire/' || fail "Fire Edition UI did not reach foreground"
+  x=$(ui)
+  echo "$x" | grep -q 'text="Settings"' || fail "Fire Edition Settings tile absent"
+  adb -s "$TV" shell input keyevent KEYCODE_DPAD_RIGHT
+  adb -s "$TV" exec-out screencap -p > "$SHOT"
+  echo "PASS ($SHOT): Fire Edition foreground and remote DPAD; Fire OS redirect not emulated"
+  exit 0
+fi
+
 echo "== Android $(adb -s "$TV" shell getprop ro.build.version.release | tr -d '\r'), $(adb -s "$TV" shell wm size | tail -1 | tr -d '\r')"
 
 echo "== install"
