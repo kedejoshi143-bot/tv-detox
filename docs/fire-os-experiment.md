@@ -70,3 +70,16 @@ adb -s <TV-IP>:5555 shell am start -n com.kedar.tvdetox.fire/com.ansub.tvhome.Ma
 On the TV screen, choose Enable with the physical Remote OK button. If the grant fails, stop; do not modify security settings. With the host-side listener stopped, test Home from YouTube and HDMI2, Back from Metrolist, long-Back escape, Settings, and media playback. Check watcher status using only the app's own diagnostic tag; no raw system logs need to be shared. Reboot acceptance remains separate. The service does not force Home at boot; it observes future events if started.
 
 Disable through the same configuration dialog (choose Disable), or revoke READ_LOGS and force-stop the custom app. Uninstall only the custom package and reinstall the preserved v2 artifact if required. A normal background launch may be rejected by Fire OS; no privileged fallback is included. CI does not verify this hardware behavior.
+
+
+## v4 startup and bounded redirect pilot
+
+Owner acceptance of v3 (25 December 2026): HDMI2 picture/audio and media apps worked, ordinary Home redirects succeeded without a desktop listener, including after standby and cold boot once the service was active. The first official YouTube Home return after boot sometimes remained on stock Home, but subsequent official YouTube Home succeeded. The measured successful Home event-to-Detox focus was 5.570 seconds. Cold boot was owner-timed at approximately 45–50 seconds. Back-return acceptance remains distinct.
+
+v4 changes:
+- Timestamped event stream with a bounded 60-second focus history instead of blindly discarding its first event. Historical Home presses are ignored. Android 7.1.2 logcat supports epoch timestamps and timestamp tails in AOSP; Fire OS compatibility still needs hardware acceptance.
+- Boot receiver opens a 45-second startup eligibility window; screen-on opens a 15-second wake window. Startup/wake attempts require the most recently observed exact stock Home focus, an interactive device, completed setup, and no long-Back escape. If focus is unknown or another activity appears, do not redirect. Log events are an imperfect foreground proxy; missing events may defeat this safeguard and must be checked on real HDMI and apps.
+- Home return attempts at 1, 3 and 5.5 seconds from scheduling; startup/wake attempts at 2.5, 4.5 and 7 seconds. Cancel outstanding retries on other focus or screen-off. Ordinary activity launch only; no privileged bypass. Timing and reliability are targets, not measurements. No new manifest permissions.
+- Shorten launcher focus animation from 180ms to 100ms. Native HDMI player unchanged. No OS boot-service removal or boot-speed claim.
+
+Acceptance: preserve the independently tested v3 APK, clean-install only the custom package if signing differs, repeat the already approved READ_LOGS grant and visible Enable dialog. Test Home from official YouTube, SmartTube and HDMI2, Back from Metrolist, long-Back escape, Settings, one standby/wake with stock Home and one with HDMI/app in use, then one cold boot and first Home return. Verify no unexpected redirection while watching HDMI/media. If it interrupts playback, disable the watcher and restore v3. Do not repeat debloat, protected package or accessibility changes. CI is not hardware acceptance.
