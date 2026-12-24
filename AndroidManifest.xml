@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.kedar.tvdetox.fire" android:versionCode="2" android:versionName="1.5.7-fire.2-hdmi">
+    package="com.kedar.tvdetox.fire" android:versionCode="3" android:versionName="1.5.7-fire.3-watcher">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
+    <!-- Optional, explicitly granted by the owner for the local Fire OS 6 pilot. -->
+    <uses-permission android:name="android.permission.READ_LOGS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Only for the network tile: Wi-Fi, Ethernet or offline, and the Wi-Fi signal. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -54,6 +58,10 @@
             </intent-filter>
         </activity>
         <activity android:name="com.ansub.tvhome.InputActivity" android:exported="false" android:screenOrientation="landscape" />
+        <service android:name="com.ansub.tvhome.HomeWatcherService" android:exported="false" />
+        <receiver android:name="com.ansub.tvhome.HomeWatcherService$BootReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
         <!-- Opt-in: makes Home open this home screen where the TV's own has to stay on (Google TV). -->
         <service android:name="com.ansub.tvhome.HomeButton" android:label="Home button" android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
