@@ -9,6 +9,7 @@ import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
@@ -34,7 +35,23 @@ public final class HomeWatcherService extends Service {
     private Thread readerThread;
     private String focused = "";
     private long lastHome = -100000L;
-    private long lastAttempt = -100000L;
+    private long startupUntil;
+    private long latestFocusWall;
+    private boolean wakeRegistered;
+    private static final String BOOT_START = "boot_start";
+    private static final long HISTORY_MS = 60000L;
+    private static final long LIVE_GRACE_MS = 250L;
+    private final BroadcastReceiver screenEvents = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            cancelRedirect();
+            lastHome = -100000L;
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { startupUntil = 0; return; }
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                startupUntil = SystemClock.elapsedRealtime() + 15000L;
+                if (STOCK.equals(focused)) schedule(true);
+            }
+        }
+    };
 
     private static boolean supported(Context c) {
         return Build.VERSION.SDK_INT == 25 &&
@@ -79,13 +96,20 @@ public final class HomeWatcherService extends Service {
             if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())) {
                 c.getSharedPreferences("home_button", MODE_PRIVATE).edit()
                     .remove("fire_tv_boot").remove("fire_tv_boot_count").apply();
-                startIfEnabled(c);
+                if (granted(c) && enabled(c)) {
+                    try { c.startService(new Intent(c, HomeWatcherService.class).putExtra(BOOT_START, true)); }
+                    catch (RuntimeException e) { Log.w(TAG, "Boot service unavailable"); }
+                }
             }
         }
     }
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public int onStartCommand(Intent i, int flags, int id) {
         if (!granted(this) || !enabled(this)) { stopSelf(); return START_NOT_STICKY; }
+        if (i != null && i.getBooleanExtra(BOOT_START, false)) {
+            startupUntil = SystemClock.elapsedRealtime() + 45000L;
+            if (running && STOCK.equals(focused)) schedule(true);
+        }
         if (running) return START_STICKY;
         Intent settings = new Intent(this, MainActivity.class).putExtra(CONFIGURE, true);
         PendingIntent tap = PendingIntent.getActivity(this, 0, settings,
@@ -96,6 +120,10 @@ public final class HomeWatcherService extends Service {
             .setContentIntent(tap).setOngoing(true).build();
         startForeground(31, n);
         running = true;
+        IntentFilter screenFilter = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(screenEvents, screenFilter);
+        wakeRegistered = true;
         readerThread = new Thread(this::readEvents, "detox-home-events");
         readerThread.start();
         Log.i(TAG, "Watcher started");
@@ -105,20 +133,21 @@ public final class HomeWatcherService extends Service {
         while (running && granted(this)) {
             Process p = null;
             try {
-                p = new ProcessBuilder("logcat", "-T", "1", "-b", "events", "-b", "system",
-                    "-v", "brief", "am_focused_activity:I", "ContextImpl:W", "*:S")
+                final long openedWall = System.currentTimeMillis();
+                long since = Math.max(0L, openedWall - HISTORY_MS);
+                String tail = String.format(java.util.Locale.US, "%d.%03d", since / 1000L, since % 1000L);
+                p = new ProcessBuilder("logcat", "-T", tail, "-b", "events", "-b", "system",
+                    "-v", "threadtime", "-v", "epoch", "am_focused_activity:I", "ContextImpl:W", "*:S")
                     .redirectErrorStream(true).start();
                 readerProcess = p;
                 if (!running) { p.destroy(); break; }
                 try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                    boolean skipHistory = true;
                     String line;
                     while (running && (line = in.readLine()) != null) {
                         if (line.startsWith("---------")) continue;
-                        if (skipHistory) { skipHistory = false; continue; }
                         if (line.contains(FOCUS) || line.contains(HOME)) {
                             final String event = line;
-                            handler.post(() -> consume(event));
+                            handler.post(() -> consume(event, openedWall));
                         }
                     }
                 }
@@ -129,7 +158,7 @@ public final class HomeWatcherService extends Service {
                 readerProcess = null;
             }
             if (running) {
-                handler.post(() -> { focused = ""; lastHome = -100000L; handler.removeCallbacks(redirect); pending = false; });
+                handler.post(() -> { focused = ""; latestFocusWall = 0; lastHome = -100000L; cancelRedirect(); Log.w(TAG, "Event reader reconnecting"); });
                 try { Thread.sleep(5000); } catch (InterruptedException e) { break; }
             }
         }
@@ -145,49 +174,90 @@ public final class HomeWatcherService extends Service {
             || pkg.equals("org.smarttube.stable") || pkg.equals("com.metrolist.music")
             || pkg.equals("com.amazon.bueller.music");
     }
-    private void consume(String line) {
+    // Read only the timestamp prefix; historical Home presses never trigger a launch.
+    private static long eventWall(String line) {
+        String value = line.trim();
+        int space = value.indexOf(' ');
+        if (space < 0) return -1L;
+        try { return (long)(Double.parseDouble(value.substring(0, space)) * 1000d); }
+        catch (NumberFormatException e) { return -1L; }
+    }
+    private void consume(String line, long openedWall) {
         if (!running) return;
+        long stamp = eventWall(line);
+        long wallNow = System.currentTimeMillis();
+        if (stamp < openedWall - HISTORY_MS || stamp > wallNow + 1000L) return;
+        boolean live = stamp >= openedWall - LIVE_GRACE_MS && wallNow - stamp <= 8000L;
         long now = SystemClock.elapsedRealtime();
         if (line.contains(HOME)) {
+            if (!live) return;
             lastHome = now;
-            if (STOCK.equals(focused)) schedule();
+            if (STOCK.equals(focused)) schedule(false);
             return;
         }
         if (!line.contains(FOCUS)) return;
         int first = line.indexOf('[');
         int comma = first < 0 ? -1 : line.indexOf(',', first);
         int end = comma < 0 ? -1 : line.indexOf(',', comma + 1);
-        if (end < 0 || !line.substring(first + 1, comma).trim().equals("0")) return;
+        if (end < 0 || !line.substring(first + 1, comma).trim().equals("0") || stamp < latestFocusWall) return;
         String previous = focused;
         focused = line.substring(comma + 1, end).trim();
+        latestFocusWall = stamp;
         if (!STOCK.equals(focused)) {
-            handler.removeCallbacks(redirect); pending = false;
+            cancelRedirect();
+            if (live) startupUntil = 0;
+            if (focused.startsWith(getPackageName() + "/")) lastHome = -100000L;
             return;
         }
-        if (now - lastHome <= 8000 || knownApp(previous)) schedule();
+        if (live && (now - lastHome <= 8000 || knownApp(previous))) schedule(false);
+        else if (now <= startupUntil) schedule(true);
     }
     private boolean pending;
-    private void schedule() {
-        if (escaped() || SystemClock.elapsedRealtime() - lastAttempt < 8000 ||
-            pending) return;
-        pending = true;
-        handler.postDelayed(redirect, 5500);
-    }
-    private final Runnable redirect = () -> {
+    private boolean startupAttempt;
+    private int nextAttempt;
+    private static final long[] ATTEMPTS_MS = {1000L, 3000L, 5500L};
+    private void cancelRedirect() {
+        handler.removeCallbacks(redirect);
         pending = false;
-        if (!running || !granted(this) || !enabled(this) || escaped() || !STOCK.equals(focused)) return;
-        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        if (pm == null || !pm.isInteractive() ||
-            Settings.Secure.getInt(getContentResolver(), "user_setup_complete", 1) != 1) return;
-        lastAttempt = SystemClock.elapsedRealtime();
-        lastHome = -100000L;
-        try {
-            startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            Log.i(TAG, "Redirect requested");
-        } catch (RuntimeException e) { Log.w(TAG, "Redirect unavailable"); }
+    }
+    private void schedule(boolean startup) {
+        if (!running || escaped() || pending || !STOCK.equals(focused)) return;
+        pending = true;
+        startupAttempt = startup;
+        nextAttempt = 0;
+        // Give boot/wake focus transitions time to settle; Home starts with a one-second attempt.
+        handler.postDelayed(redirect, startup ? 2500L : ATTEMPTS_MS[0]);
+    }
+    private final Runnable redirect = new Runnable() {
+        @Override public void run() {
+            if (!pending || !running || !granted(HomeWatcherService.this) ||
+                !enabled(HomeWatcherService.this) || escaped() || !STOCK.equals(focused) ||
+                (startupAttempt && SystemClock.elapsedRealtime() > startupUntil)) {
+                cancelRedirect(); return;
+            }
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm == null || !pm.isInteractive() ||
+                Settings.Secure.getInt(getContentResolver(), "user_setup_complete", 1) != 1) {
+                cancelRedirect(); return;
+            }
+            try {
+                startActivity(new Intent(HomeWatcherService.this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                Log.i(TAG, "Redirect requested attempt " + (nextAttempt + 1));
+            } catch (RuntimeException e) { Log.w(TAG, "Redirect unavailable"); }
+            nextAttempt++;
+            if (nextAttempt < ATTEMPTS_MS.length) {
+                handler.postDelayed(this, ATTEMPTS_MS[nextAttempt] - ATTEMPTS_MS[nextAttempt - 1]);
+            } else {
+                pending = false;
+                lastHome = -100000L;
+                startupUntil = 0;
+            }
+        }
     };
     @Override public void onDestroy() {
         running = false;
+        if (wakeRegistered) { unregisterReceiver(screenEvents); wakeRegistered = false; }
         handler.removeCallbacksAndMessages(null);
         Process p = readerProcess;
         if (p != null) p.destroy();
