@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.ansub.tvhome" android:versionCode="20" android:versionName="1.5.7">
+    package="com.kedar.tvdetox.fire" android:versionCode="1" android:versionName="1.5.7-fire.1">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
     <!-- Only for the network tile: Wi-Fi, Ethernet or offline, and the Wi-Fi signal. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -28,14 +28,15 @@
         <package android:name="com.google.android.tv.inputplayer" />
         <!-- Google TV's own home screen, which HomeButton opens when Back is held. -->
         <package android:name="com.google.android.apps.tv.launcherx" />
+        <package android:name="com.amazon.tv.launcher" />
     </queries>
     <!-- Lets "Uninstall" in the app menu open Android's uninstall prompt. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <application android:label="Home" android:allowBackup="false" android:banner="@drawable/banner" android:icon="@drawable/icon"
+    <application android:label="TV Detox Fire" android:allowBackup="false" android:banner="@drawable/banner" android:icon="@drawable/icon"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
-        <activity android:name=".MainActivity"
+        <activity android:name="com.ansub.tvhome.MainActivity"
             android:exported="true"
             android:launchMode="singleTask" android:stateNotNeeded="true"
             android:clearTaskOnLaunch="true" android:excludeFromRecents="true"
@@ -53,7 +54,7 @@
             </intent-filter>
         </activity>
         <!-- Opt-in: makes Home open this home screen where the TV's own has to stay on (Google TV). -->
-        <service android:name=".HomeButton" android:label="Home button" android:exported="true"
+        <service android:name="com.ansub.tvhome.HomeButton" android:label="Home button" android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
