@@ -903,6 +903,7 @@ public class MainActivity extends Activity {
 
     // Wi-Fi settings (on Android TV that page lists Ethernet too), else the TV's network page, else Settings.
     private void openNetworkSettings() {
+        HomeWatcherService.beforeSettings();
         for (String a : new String[] {Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS,
                 Settings.ACTION_SETTINGS}) {
             try {
@@ -966,6 +967,7 @@ public class MainActivity extends Activity {
     }
 
     private void openTvSettings() {
+        HomeWatcherService.beforeSettings();
         try { startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
         catch (Exception ignored) {}
     }
