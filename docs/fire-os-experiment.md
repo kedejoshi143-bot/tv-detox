@@ -120,3 +120,10 @@ After final debloat Phase A (nine reversible package disables), owner reported n
 v7 changes InputActivity only: request ordinary media audio focus on resume; set relative TvView session volume according to grant/gain/loss/duck; reapply on video available; release focus on pause; preserve existing tune, Back, and onStop reset. No global volume override or permission change. Android API 21+ TvView.setStreamVolume defaults to 1.0 without explicit calls, so this fix is experimental, not proven. Boot watcher, launcher UI and package state unchanged.
 
 Preserve v6 APK separately before installation. Test custom HDMI2 picture and sound, remote volume/mute, physical Home, reopen HDMI2 and sound, and YouTube audio after exit. If unsuccessful, use stock HDMI2 as immediate fallback, restore v6 if necessary, and investigate the reversible debloat delta with controlled comparison. No further debloat or startup changes until this regression is resolved. CI is not hardware acceptance.
+
+
+### v7 hardware acceptance — 26 December 2026
+
+Owner confirmed successful custom package installation, READ_LOGS grant, and watcher configuration. All seven HDMI acceptance checklist items passed: HDMI2 picture, Tata Sky sound, remote volume, mute/unmute, Home return, HDMI reopen sound, and YouTube audio. Owner additionally rebooted and confirmed sound remained correct. Build #22 (run 51945058590, artifact 17910921971, source commit ed4ae8c781f59dcf7b4788110ce30fcf4def05a1) is the current working HDMI build. No debloat rollback was required for this observed fix. The precise underlying audio failure mechanism remains unproven.
+
+Retain the v7 APK independently with SHA256, preserve previous rollback APKs, and keep Phase A package rollback list. No additional debloat or feature changes requested at this checkpoint. Automatic cold-boot launcher reliability remains partial; reboot audio success is not evidence that automatic launcher startup is fixed. Full device backup and private TV operations repository remain pending. Public source PR stays separate from private device inventory and backups.
