@@ -87,7 +87,8 @@ public class MainActivity extends Activity {
     private static final String PREFS = "config";
     private static final List<String> NOT_APPS = Arrays.asList("com.android.vending", "com.android.tv.settings",
             "com.android.tv", "com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx",
-            "com.google.android.leanbacklauncher");
+            "com.google.android.leanbacklauncher", "com.ansub.tvhome",
+            "com.amazon.tv.launcher", "com.amazon.firehomestarter");
     private static final String PLAY_STORE = "com.android.vending";
     private static final String SETTINGS = "settings";
     private static final String ADD = "add";
@@ -119,7 +120,7 @@ public class MainActivity extends Activity {
     private static final int MARGIN = 96, GAP = 36, RADIUS = 26;
     // The focus lift: the tile grows, rises, brightens and rounds off a little, then settles.
     // Long enough to read as motion, short enough that a run of d-pad presses never feels behind.
-    private static final int FOCUS_MS = 180, RADIUS_UP = 10;
+    private static final int FOCUS_MS = 100, RADIUS_UP = 10;
     private static final Interpolator FOCUS_EASE = new DecelerateInterpolator(1.8f);
     private static final int ROW1_TOP = 604, ROW_STEP = 224;
     private static final int GRID_MIN_TOP = 400; // more rows push the grid up, but not into the clock
@@ -265,6 +266,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        HomeWatcherService.configure(this, intent);
         // A clock change needs the whole page rebuilt; a new app list only needs the tiles.
         boolean clock = intent != null && intent.hasExtra("clock");
         if (saveConfig(intent)) {
@@ -355,6 +357,8 @@ public class MainActivity extends Activity {
         View f = getCurrentFocus();
         if (f == null && !tiles.isEmpty()) tiles.get(0).requestFocus();
         HomeButton.onHomeResumed(this); // back on this home screen: Home comes here again
+        HomeWatcherService.configure(this, getIntent());
+        HomeWatcherService.startIfEnabled(this);
         // Only counted as opened once it has stayed up a moment, so a crash right after opening still
         // counts as a failed launch.
         getWindow().getDecorView().postDelayed(homeOk, 1500);
@@ -396,11 +400,11 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() { /* home screen: nothing to go back to */ }
 
-    // Holding Back opens Google TV's own home screen, where it stays on (see HomeButton). Spotted on a
+    // Holding Back opens the vendor home, where it stays until Detox is reopened. Spotted on a
     // key repeat, or when Back is let go if the remote sends none.
     @Override
     public boolean onKeyLongPress(int code, KeyEvent ev) {
-        if (code == KeyEvent.KEYCODE_BACK && HomeButton.openGoogleTv(this)) {
+        if (code == KeyEvent.KEYCODE_BACK && HomeButton.openVendorHome(this)) {
             backHeld = true;
             return true;
         }
@@ -415,7 +419,7 @@ public class MainActivity extends Activity {
             if (held) return true;
             if (ev.isTracking() && !ev.isCanceled()
                     && ev.getEventTime() - ev.getDownTime() >= ViewConfiguration.getLongPressTimeout()
-                    && HomeButton.openGoogleTv(this)) return true;
+                    && HomeButton.openVendorHome(this)) return true;
         }
         return super.onKeyUp(code, ev);
     }
@@ -815,6 +819,10 @@ public class MainActivity extends Activity {
     // Google TV's input player, that goes first, because some Google TVs ship com.android.tv as a stub
     // that starts fine but only says "Hello World!" (issue #5).
     private void openInput(String id) {
+        if (getPackageManager().hasSystemFeature("amazon.hardware.fire_tv") || android.os.Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT).contains("amazon") || android.os.Build.MODEL.startsWith("AFT")) {
+            startActivity(new Intent(this, InputActivity.class).putExtra("inputId", id));
+            return;
+        }
         Intent view = new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(id));
         List<Intent> tries = new ArrayList<>();
         ResolveInfo def = getPackageManager().resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY);
@@ -895,6 +903,7 @@ public class MainActivity extends Activity {
 
     // Wi-Fi settings (on Android TV that page lists Ethernet too), else the TV's network page, else Settings.
     private void openNetworkSettings() {
+        HomeWatcherService.beforeSettings();
         for (String a : new String[] {Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS,
                 Settings.ACTION_SETTINGS}) {
             try {
@@ -958,6 +967,7 @@ public class MainActivity extends Activity {
     }
 
     private void openTvSettings() {
+        HomeWatcherService.beforeSettings();
         try { startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
         catch (Exception ignored) {}
     }
