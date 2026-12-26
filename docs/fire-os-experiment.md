@@ -109,3 +109,14 @@ The v6 pilot adds direct-boot-aware receiver/service declarations, LOCKED_BOOT_C
 Before testing preserve the v5 APK. Confirm version 6, approved READ_LOGS and explicit Enable dialog. After one reboot, observe startup without manually opening Detox, then test first Home return and HDMI playback. Compare boot receiver elapsed markers and focus timestamps. If the early event offers no improvement, document platform limitations rather than repeatedly rebuilding without new evidence.
 
 Owner also reports autoplay advertisements on stock Home after boot. Prefer native Settings > Preferences > Featured Content > disable video and audio autoplay. This does not remove all promotional banners. Do not disable stock launcher, DRM, Prime Video or Amazon Music. No resource savings are claimed without measurement.
+
+
+## v7 HDMI audio pilot — 26 December 2026
+
+v6 hardware: first reboot automatic Detox focus 20.797 seconds after stock Home; subsequent reboot did not reliably auto-redirect. YouTube Home measured 5.594 and 5.604 seconds. Settings Back returns to stock Home; physical Home redirects. Long Back deliberately sets the vendor-home escape; manually reopening Detox restores redirect, confirmed by owner. HDMI2 Home redirect observed at 5.538 seconds. Do not classify v6 startup as fully accepted.
+
+After final debloat Phase A (nine reversible package disables), owner reported no sound from custom HDMI2 while YouTube/system audio and stock Amazon HDMI2 audio worked. Earlier custom HDMI2 sound had worked. This isolates the symptom to the custom playback path, but does not exclude interactions with recent debloat. Two audio dumps at 17:22:55 and 17:32:36 show empty focus stack, non-muted music stream, speaker route and speaker index 12/100. These snapshots do not prove an audio-focus root cause or include TV session/audio-patch details.
+
+v7 changes InputActivity only: request ordinary media audio focus on resume; set relative TvView session volume according to grant/gain/loss/duck; reapply on video available; release focus on pause; preserve existing tune, Back, and onStop reset. No global volume override or permission change. Android API 21+ TvView.setStreamVolume defaults to 1.0 without explicit calls, so this fix is experimental, not proven. Boot watcher, launcher UI and package state unchanged.
+
+Preserve v6 APK separately before installation. Test custom HDMI2 picture and sound, remote volume/mute, physical Home, reopen HDMI2 and sound, and YouTube audio after exit. If unsuccessful, use stock HDMI2 as immediate fallback, restore v6 if necessary, and investigate the reversible debloat delta with controlled comparison. No further debloat or startup changes until this regression is resolved. CI is not hardware acceptance.
