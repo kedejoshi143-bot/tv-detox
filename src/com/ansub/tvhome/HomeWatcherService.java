@@ -17,6 +17,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.os.UserManager;
 import android.provider.Settings;
 import android.util.Log;
 import java.io.BufferedReader;
@@ -53,6 +54,12 @@ public final class HomeWatcherService extends Service {
         @Override public void onReceive(Context c, Intent i) {
             cancelRedirect();
             lastHome = -100000L;
+            if (Intent.ACTION_USER_UNLOCKED.equals(i.getAction())) {
+                startupUntil = SystemClock.elapsedRealtime() + 45000L;
+                if (STOCK.equals(focused)) schedule(true);
+                Log.i(TAG, "User unlocked");
+                return;
+            }
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 stockBeforeSleep = STOCK.equals(focused);
                 startupUntil = 0;
@@ -77,11 +84,26 @@ public final class HomeWatcherService extends Service {
         return supported(c) && c.checkSelfPermission(Manifest.permission.READ_LOGS) ==
             PackageManager.PERMISSION_GRANTED;
     }
+    private static Context bootStorage(Context c) {
+        return Build.VERSION.SDK_INT >= 24 ? c.createDeviceProtectedStorageContext() : c;
+    }
+    private static boolean unlocked(Context c) {
+        if (Build.VERSION.SDK_INT < 24) return true;
+        UserManager um = (UserManager) c.getSystemService(USER_SERVICE);
+        return um != null && um.isUserUnlocked();
+    }
     private static boolean enabled(Context c) {
-        return c.getSharedPreferences("fire_watcher", MODE_PRIVATE).getBoolean("enabled", false);
+        android.content.SharedPreferences p = bootStorage(c).getSharedPreferences("fire_watcher", MODE_PRIVATE);
+        if (p.contains("enabled")) return p.getBoolean("enabled", false);
+        // Migrate the existing opt-in only when credential storage is accessible.
+        if (!unlocked(c)) return false;
+        boolean old = c.getSharedPreferences("fire_watcher", MODE_PRIVATE).getBoolean("enabled", false);
+        p.edit().putBoolean("enabled", old).commit();
+        return old;
     }
     private static void setEnabled(Context c, boolean value) {
-        c.getSharedPreferences("fire_watcher", MODE_PRIVATE).edit().putBoolean("enabled", value).apply();
+        bootStorage(c).getSharedPreferences("fire_watcher", MODE_PRIVATE).edit().putBoolean("enabled", value).commit();
+        if (unlocked(c)) c.getSharedPreferences("fire_watcher", MODE_PRIVATE).edit().putBoolean("enabled", value).commit();
     }
     static void configure(Activity a, Intent intent) {
         if (intent == null || !intent.getBooleanExtra(CONFIGURE, false)) return;
@@ -107,11 +129,14 @@ public final class HomeWatcherService extends Service {
     }
     public static final class BootReceiver extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
-            if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())) {
-                c.getSharedPreferences("home_button", MODE_PRIVATE).edit()
-                    .remove("fire_tv_boot").remove("fire_tv_boot_count").apply();
+            String action = i.getAction();
+            if (Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action) || Intent.ACTION_BOOT_COMPLETED.equals(action)) {
+                if (unlocked(c)) {
+                    c.getSharedPreferences("home_button", MODE_PRIVATE).edit()
+                        .remove("fire_tv_boot").remove("fire_tv_boot_count").apply();
+                }
                 if (granted(c) && enabled(c)) {
-                    Log.i(TAG, "Boot receiver elapsed ms=" + SystemClock.elapsedRealtime());
+                    Log.i(TAG, "Boot receiver " + action + " elapsed ms=" + SystemClock.elapsedRealtime());
                     try { c.startService(new Intent(c, HomeWatcherService.class).putExtra(BOOT_START, true)); }
                     catch (RuntimeException e) { Log.w(TAG, "Boot service unavailable"); }
                 }
@@ -138,6 +163,7 @@ public final class HomeWatcherService extends Service {
         running = true;
         IntentFilter screenFilter = new IntentFilter(Intent.ACTION_SCREEN_ON);
         screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+        screenFilter.addAction(Intent.ACTION_USER_UNLOCKED);
         registerReceiver(screenEvents, screenFilter);
         wakeRegistered = true;
         readerThread = new Thread(this::readEvents, "detox-home-events");
@@ -181,7 +207,7 @@ public final class HomeWatcherService extends Service {
         if (running) handler.post(this::stopSelf);
     }
     private boolean escaped() {
-        return getSharedPreferences("home_button", MODE_PRIVATE).contains("fire_tv_boot");
+        return !unlocked(this) || getSharedPreferences("home_button", MODE_PRIVATE).contains("fire_tv_boot");
     }
     private static boolean knownApp(String component) {
         int slash = component.indexOf('/');
