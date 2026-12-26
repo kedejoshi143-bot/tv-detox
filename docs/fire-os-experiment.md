@@ -83,3 +83,18 @@ v4 changes:
 - Shorten launcher focus animation from 180ms to 100ms. Native HDMI player unchanged. No OS boot-service removal or boot-speed claim.
 
 Acceptance: preserve the independently tested v3 APK, clean-install only the custom package if signing differs, repeat the already approved READ_LOGS grant and visible Enable dialog. Test Home from official YouTube, SmartTube and HDMI2, Back from Metrolist, long-Back escape, Settings, one standby/wake with stock Home and one with HDMI/app in use, then one cold boot and first Home return. Verify no unexpected redirection while watching HDMI/media. If it interrupts playback, disable the watcher and restore v3. Do not repeat debloat, protected package or accessibility changes. CI is not hardware acceptance.
+
+
+## v5 stability pilot
+
+Owner acceptance on 26 December 2026: v4 (versionCode 4) and READ_LOGS granted confirmed; watcher foreground service active. Official YouTube Home, HDMI2 picture/audio and Home, and Metrolist Back worked in roughly five seconds. Standby wake redirect intermittent; cold boot did not reliably launch Detox. TV settings shortcut opened correctly in a later test; do not hardcode a privileged settings component.
+
+BootReceiver process-start event observed at 15:08:33. This confirms receipt of the boot broadcast, not exact service-ready time. Wall-clock timestamps and device uptime are inconsistent enough that no precise boot delay is claimed. v4 redirect attempts 1 and 2 were observed, but earlier focus timing still measured approximately 4.96 seconds. Keep the proven conservative delay rather than issuing competing launch requests.
+
+Memory snapshot: 941 MiB total RAM, 54 MiB free, 169/255 MiB swap in use, 1.7 GiB available on /data (58% used), CPU 8% in one snapshot. Custom launcher PSS 32004 KiB, swap PSS 8735 KiB. RSS is shared and cannot be summed as exclusive RAM. No custom launcher crash visible in the supplied filtered logs.
+
+v5 extends the bounded focus-history window to 180 seconds, preserves the foreground service and exact stock focus eligibility, uses one 5.5-second launch request, adds boot/wake diagnostic markers, and temporarily suppresses redirect during intentional TV/network settings launches. Wake scheduling uses the observed pre-sleep stock focus or a new stock focus event. Log-derived focus is not authoritative; startup/wake and playback non-interference still require real-device testing. A late boot broadcast or missing focus event can still prevent startup redirect.
+
+No permission changes, no stock system package changes, no new app or service dependency. HDMI player and 100ms focus animation unchanged. Keep Amazon Prime Video and Amazon Music installed; owner may subscribe to Prime or Netflix later. Hide unwanted tiles through existing launcher UI only. Retain the launcher clock. Screensaver adjustment, if desired, is a separate native TV preference; resource savings not established. No screensaver package disabling or OS boot-speed claim.
+
+Preserve the v4 APK and v3 rollback APK separately before installing a successful v5 artifact. Repeat the approved grant and visible enable dialog. Verify cold boot without manual app launch, standby/wake, Home from YouTube and HDMI2, Back from Metrolist, intentional Settings access, and uninterrupted playback. Record elapsed boot/redirect time and watcher tag logs if a test fails. Stop and restore the known-working v4/v3 if playback is interrupted. No merge until hardware acceptance.
